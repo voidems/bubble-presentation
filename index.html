@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Burbujas Interactivas — Metodología + IA</title>
+<style>
+  :root{
+    --cycle: 10s;
+    --bubble-min: 1cm;
+    --bubble-max: 3cm;
+    --pop-ms: 320ms;
+  }
+
+  body,html{
+    height:100%;
+    margin:0;
+    overflow:hidden;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+    background:#000;
+  }
+
+  .scene{
+    position:relative;
+    width:100%;
+    height:100%;
+    background: radial-gradient(120% 120% at 50% 100%, #FEEBC8 0%, #F6AD55 35%, #4C51BF 100%);
+    animation: skyCycle var(--cycle) linear infinite;
+  }
+
+  .stars{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    opacity:0;
+    transition:opacity .6s ease;
+    background:
+      radial-gradient(2px 2px at 20% 30%, rgba(255,255,255,.9) 99%, transparent 100%),
+      radial-gradient(1.5px 1.5px at 70% 20%, rgba(255,255,255,.8) 99%, transparent 100%),
+      radial-gradient(1.8px 1.8px at 40% 60%, rgba(255,255,255,.85) 99%, transparent 100%),
+      radial-gradient(1.2px 1.2px at 85% 70%, rgba(255,255,255,.8) 99%, transparent 100%),
+      radial-gradient(1.4px 1.4px at 55% 15%, rgba(255,255,255,.9) 99%, transparent 100%),
+      radial-gradient(1.6px 1.6px at 10% 80%, rgba(255,255,255,.75) 99%, transparent 100%),
+      radial-gradient(1.2px 1.2px at 90% 40%, rgba(255,255,255,.8) 99%, transparent 100%);
+    filter: drop-shadow(0 0 2px rgba(255,255,255,.6));
+  }
+  .scene.night .stars{ opacity:1; }
+
+  .bubble{
+    position:absolute;
+    display:grid;
+    place-items:center;
+    border-radius:50%;
+    user-select:none;
+    cursor:pointer;
+    will-change: transform;
+    background:
+      radial-gradient(120% 120% at 30% 30%, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.10) 35%, rgba(255,255,255,0.06) 45%, rgba(255,255,255,0.02) 60%, rgba(255,255,255,0.0) 100%),
+      radial-gradient(120% 120% at 70% 70%, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.03) 50%, rgba(255,255,255,0.00) 100%),
+      radial-gradient(closest-side, rgba(255,255,255,0.05), rgba(255,255,255,0.00));
+    box-shadow:
+      inset 0 0 12px rgba(255,255,255,0.35),
+      inset 8px 8px 20px rgba(255,255,255,0.18),
+      0 4px 16px rgba(0,0,0,0.25);
+    backdrop-filter: blur(0.5px) saturate(110%);
+  }
+
+  .bubble span{
+    font-size: clamp(14px, 1.2vw, 20px);
+    font-weight: 700;
+    letter-spacing:.03em;
+    color: rgba(255,255,255,0.75);
+    text-shadow: 0 1px 2px rgba(0,0,0,0.25);
+    mix-blend-mode: screen;
+    pointer-events:none;
+  }
+
+  .bubble.pop{
+    animation: pop var(--pop-ms) ease-in forwards;
+  }
+  @keyframes pop{
+    0% { transform: scale(1); opacity:1; filter:saturate(110%); }
+    80%{ transform: scale(1.6); opacity:.6; filter: blur(1px) saturate(140%); }
+    100%{ transform: scale(0.1); opacity:0; }
+  }
+
+  dialog.modal{
+    width:min(900px, 92vw);
+    max-height: 80vh;
+    border:none;
+    border-radius:20px;
+    padding:0;
+    box-shadow: 0 30px 60px rgba(0,0,0,.35);
+    overflow:hidden;
+    background: linear-gradient(180deg, rgba(255,255,255,0.98), rgba(255,255,255,0.94));
+  }
+  dialog::backdrop{
+    background: rgba(0,0,0,.45);
+    backdrop-filter: blur(2px);
+  }
+  .modal__header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 18px; gap:12px;
+    background: linear-gradient(180deg, #E2E8F0, #EDF2F7);
+    border-bottom:1px solid rgba(0,0,0,.06);
+  }
+  .modal__title{
+    margin:0; font-size: clamp(18px, 2.2vw, 28px);
+  }
+  .close-btn{
+    border:none; border-radius:12px; padding:10px 14px; cursor:pointer;
+    background:#1F2937; color:#fff; font-weight:600;
+    box-shadow: 0 4px 14px rgba(0,0,0,.2);
+  }
+  .close-btn:active{ transform: translateY(1px); }
+  .modal__content{
+    padding:18px 20px 24px;
+    overflow:auto;
+    max-height: calc(80vh - 64px);
+    line-height:1.45;
+  }
+  .modal__content h3{
+    margin: .6em 0 .25em;
+    font-size: clamp(16px, 1.6vw, 22px);
+  }
+  .pill{
+    display:inline-block; padding:.2em .6em; border-radius:999px;
+    font-size:.85em; background:#F1F5F9; border:1px solid #E2E8F0; color:#0F172A;
+  }
+  .refs{ margin:.4em 0 .8em; font-size:.95em; }
+  .refs li{ margin:.25em 0; }
+  .actividad{ margin-top:.6em; padding: .8em 1em; border-left:4px solid #0EA5E9; background:#F0F9FF; border-radius:12px; }
+
+  @keyframes skyCycle{
+    0%{
+      background: radial-gradient(120% 120% at 50% 100%, #FDE7C5 0%, #FDBA74 35%, #7C3AED 100%);
+    }
+    25%{
+      background: linear-gradient(180deg, #87CEEB 0%, #a6ddff 50%, #E0F2FF 100%);
+    }
+    50%{
+      background: linear-gradient(180deg, #FF9A8B 0%, #FF6A88 45%, #8E54E9 100%);
+    }
+    75%{
+      background: radial-gradient(120% 120% at 50% 20%, #0B1026 0%, #0A0830 50%, #030414 100%);
+    }
+    100%{
+      background: radial-gradient(120% 120% at 50% 100%, #FDE7C5 0%, #FDBA74 35%, #7C3AED 100%);
+    }
+  }
+
+  .hint{
+    position:absolute; bottom:10px; left:50%; transform:translateX(-50%);
+    background: rgba(255,255,255,0.6);
+    padding:6px 10px; border-radius:10px; font-size:12px; color:#111827;
+    backdrop-filter: blur(2px);
+  }
+
+  .bubble:focus-visible{
+    outline: 3px solid rgba(59,130,246,.9);
+    outline-offset: 2px;
+  }
+
+  /* ==== EFECTO PPT: LÍNEA POR LÍNEA ==== */
+  .fade-line {
+    opacity: 0;
+    transform: translateY(6px);
+    animation: fadeInUp .6s ease forwards;
+  }
+  @keyframes fadeInUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="scene" id="scene" aria-label="Escena de burbujas interactivas">
+    <div class="stars" id="stars"></div>
+    <div class="hint">Haz clic (o presiona Enter) sobre una burbuja para estallarla y abrir su sesión</div>
+  </div>
+
+  <dialog class="modal" id="modal" aria-labelledby="modalTitle">
+    <div class="modal__header">
+      <h2 class="modal__title" id="modalTitle">Sesión</h2>
+      <button class="close-btn" id="closeBtn" title="Cerrar (Esc)">Cerrar</button>
+    </div>
+    <div class="modal__content" id="modalContent" tabindex="0" aria-live="polite"></div>
+  </dialog>
+
+<script>
+  // ========= Datos de sesiones =========
+  const sesiones = {
+    1: {
+      titulo: "Sesión 1: Introducción a la Metodología de la Investigación y su Fusión con la IA",
+      contenido: `
+        <p class="pill">Contenido mínimo</p>
+        <ul>
+          <li>¿Qué es la investigación? Tipos de investigación. El ciclo de la investigación.</li>
+          <li>Introducción a la IA en el ámbito de la investigación: asistentes de escritura, análisis de datos, revisión bibliográfica.</li>
+        </ul>
+        <h3>Referencias</h3>
+        <ul class="refs">
+          <li>Hernández-Sampieri, R., Fernández-Collado, C., & Baptista-Lucio, P. (2014). <em>Metodología de la investigación</em> (6ª ed.). McGraw-Hill Education.</li>
+          <li>Van der Woude, J., & Van der Woude, J. H. (2023). <em>Guía Práctica de Investigación Asistida por IA</em>. Cambridge University Press.</li>
+        </ul>
+        <div class="actividad"><strong>Actividad Innovadora:</strong> “Brainstorming Colaborativo con IA”.</div>
+      `
+    },
+    2: {
+      titulo: "Sesión 2: Formulación del Problema y Objetivos de Investigación con IA",
+      contenido: `
+        <p class="pill">Contenido mínimo</p>
+        <ul>
+          <li>Criterios para formular un problema de investigación. La pregunta de investigación.</li>
+          <li>Objetivos: general y específicos. Errores comunes.</li>
+        </ul>
+        <h3>Referencias</h3>
+        <ul class="refs">
+          <li>Creswell, J. W. (2014). <em>Diseño de la investigación</em> (4ª ed.). SAGE Publications.</li>
+          <li>Cooper, R. G. (2017). <em>Ganar en nuevos productos</em> (5ª ed.). Basic Books.</li>
+        </ul>
+        <div class="actividad"><strong>Actividad Innovadora:</strong> “Análisis Crítico de Problemas de la Industria” con un modelo de lenguaje (p. ej., Gemini) para explorar preguntas y objetivos y recibir retroalimentación.</div>
+      `
+    },
+    3: {
+      titulo: "Sesión 3: Búsqueda y Gestión de Información con Herramientas de IA",
+      contenido: `
+        <p class="pill">Contenido mínimo</p>
+        <ul>
+          <li>Fuentes primarias, secundarias y terciarias; bases de datos científicas; gestores de referencias.</li>
+          <li>IA para revisión de literatura: Scopus AI, Elicit, Connected Papers.</li>
+        </ul>
+        <h3>Referencias</h3>
+        <ul class="refs">
+          <li>Fink, A. (2019). <em>Conducción de revisiones de literatura de investigación</em> (5ª ed.). SAGE Publications.</li>
+          <li>Gore, C., & Stupple, E. J. (2023). <em>Revisión de literatura con IA</em>. Independently Published.</li>
+        </ul>
+        <div class="actividad"><strong>Actividad Innovadora:</strong> “Maratón de Revisión de Literatura Asistida” para construir un mapa bibliográfico y detectar lagunas.</div>
+      `
+    },
+    4: {
+      titulo: "Sesión 4: Diseño de la Investigación y Enfoques Metodológicos",
+      contenido: `
+        <p class="pill">Contenido mínimo</p>
+        <ul>
+          <li>Enfoques cuantitativo, cualitativo y mixto. Diseños de investigación. Variables.</li>
+        </ul>
+        <h3>Referencias</h3>
+        <ul class="refs">
+          <li>Kerlinger, F. N., & Lee, H. B. (2002). <em>Investigación del comportamiento</em> (4ª ed.). Harcourt.</li>
+          <li>Law, A. M. (2014). <em>Modelado y análisis de simulación</em> (5ª ed.). McGraw-Hill.</li>
+        </ul>
+        <div class="actividad"><strong>Actividad Innovadora:</strong> “Simulación de Diseño de Investigación” con una plataforma de IA para experimentar con hipótesis y variables.</div>
+      `
+    },
+    5: {
+      titulo: "Sesión 5: Técnicas de Recolección de Datos",
+      contenido: `
+        <p class="pill">Contenido mínimo</p>
+        <ul>
+          <li>Encuestas, entrevistas, observación, análisis de documentos. Instrumentos, validez y fiabilidad.</li>
+        </ul>
+        <h3>Referencias</h3>
+        <ul class="refs">
+          <li>Patton, M. Q. (2015). <em>Métodos de investigación cualitativa y evaluación</em> (4ª ed.). SAGE Publications.</li>
+          <li>Salkind, N. J. (2017). <em>Estadística para personas que (creen que) odian la estadística</em> (6ª ed.). SAGE Publications.</li>
+        </ul>
+        <div class="actividad"><strong>Actividad Innovadora:</strong> “Generación Automática de Instrumentos de Medición” con un generador de IA y estimación inicial de fiabilidad.</div>
+      `
+    },
+    6: {
+      titulo: "Sesión 6: Análisis de Datos Cuantitativos con IA",
+      contenido: `
+        <p class="pill">Contenido mínimo</p>
+        <ul>
+          <li>Estadística descriptiva e inferencial. Correlación y regresión. Software y analítica predictiva.</li>
+        </ul>
+        <h3>Referencias</h3>
+        <ul class="refs">
+          <li>Field, A. (2018). <em>Descubriendo la estadística con IBM SPSS Statistics</em> (5ª ed.). SAGE.</li>
+          <li>Provost, F., & Fawcett, T. (2013). <em>Ciencia de datos para negocios</em>. O'Reilly.</li>
+        </ul>
+        <div class="actividad"><strong>Actividad Innovadora:</strong> “Desafío de Análisis Predictivo” con Tableau/Power BI + IA para detectar patrones y tendencias.</div>
+      `
+    },
+    7: {
+      titulo: "Sesión 7: Análisis de Datos Cualitativos con IA",
+      contenido: `
+        <p class="pill">Contenido mínimo</p>
+        <ul>
+          <li>Codificación, análisis de contenido/discurso. Herramientas de transcripción y análisis textual.</li>
+        </ul>
+        <h3>Referencias</h3>
+        <ul class="refs">
+          <li>Braun, V., & Clarke, V. (2006). Uso del análisis temático en psicología. <em>Qualitative Research in Psychology</em>, 3(2), 77–101.</li>
+          <li>Saldaña, J. (2015). <em>El manual de codificación para investigadores cualitativos</em> (3ª ed.). SAGE.</li>
+        </ul>
+        <div class="actividad"><strong>Actividad Innovadora:</strong> “Mapas de Conceptos Dinámicos” con NVivo + IA para visualizar relaciones entre temas.</div>
+      `
+    },
+    8: {
+      titulo: "Sesión 8: Interpretación de Resultados y Redacción del Informe",
+      contenido: `
+        <p class="pill">Contenido mínimo</p>
+        <ul>
+          <li>Estructura del informe; tablas/figuras; discusión, conclusiones y recomendaciones.</li>
+        </ul>
+        <h3>Referencias</h3>
+        <ul class="refs">
+          <li>Strunk, W., & White, E. B. (1999). <em>Los elementos del estilo</em> (4ª ed.). Allyn & Bacon.</li>
+          <li>Deng, D., & Yang, B. (2022). <em>IA en la escritura académica</em>. Springer.</li>
+        </ul>
+        <div class="actividad"><strong>Actividad Innovadora:</strong> “Primer Borrador Asistido por IA” para generar resultados y discusión (IA acelera, no reemplaza).</div>
+      `
+    },
+    9: {
+      titulo: "Sesión 9: Presentación de Resultados y Visualización de Datos",
+      contenido: `
+        <p class="pill">Contenido mínimo</p>
+        <ul>
+          <li>Herramientas y pautas de presentación. Visualización y storytelling con datos.</li>
+        </ul>
+        <h3>Referencias</h3>
+        <ul class="refs">
+          <li>Tufte, E. R. (2001). <em>La exhibición visual de la información cuantitativa</em> (2ª ed.). Graphics Press.</li>
+          <li>Kosslyn, S. M. (2006). <em>Diseño de gráficos para el ojo y la mente</em>. OUP.</li>
+        </ul>
+        <div class="actividad"><strong>Actividad Innovadora:</strong> “Visualización Narrativa y Generativa” con herramientas de IA para gráficos listos para presentación.</div>
+      `
+    },
+    10: {
+      titulo: "Sesión 10: De la Investigación a la Innovación: Impacto en la Industria",
+      contenido: `
+        <p class="pill">Contenido mínimo</p>
+        <ul>
+          <li>Ética, derechos de autor, publicación, patentes y emprendimiento. Futuro de la investigación con IA.</li>
+        </ul>
+        <h3>Referencias</h3>
+        <ul class="refs">
+          <li>Resnik, D. B. (2018). <em>La ética de la ciencia</em> (3ª ed.). Routledge.</li>
+          <li>Tidd, J., & Bessant, J. (2013). <em>Gestión de la innovación</em> (5ª ed.). Wiley.</li>
+        </ul>
+        <div class="actividad"><strong>Actividad Innovadora:</strong> “Pitch de Proyecto para Inversión” evaluando aplicabilidad, monetización y uso de IA.</div>
+      `
+    }
+  };
+
+  // ========= Utilidades =========
+  const rand = (min, max) => Math.random() * (max - min) + min;
+  const scene = document.getElementById('scene');
+  const modal = document.getElementById('modal');
+  const closeBtn = document.getElementById('closeBtn');
+  const modalTitle = document.getElementById('modalTitle');
+  const modalContent = document.getElementById('modalContent');
+
+  const BUBBLE_COUNT = 10;
+  const bubbles = [];
+
+  function createBubble(n){
+    const el = document.createElement('button');
+    el.className = 'bubble';
+    el.setAttribute('aria-label', `Burbuja ${n}`);
+    el.dataset.number = n;
+    el.style.width = el.style.height = `${rand(1,3)}cm`;
+    el.style.left = `${rand(0, 100)}%`;
+    el.style.top  = `${rand(0, 100)}%`;
+    el.innerHTML = `<span>${n}</span>`;
+    el.addEventListener('click', onPop);
+    el.addEventListener('keydown', e=>{
+      if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); el.click(); }
+    });
+    scene.appendChild(el);
+
+    const speed = rand(20, 80);
+    const angle = rand(0, Math.PI*2);
+    const vel = { x: Math.cos(angle)*speed, y: Math.sin(angle)*speed };
+    const acc = { x: 0, y: 0 };
+    const state = { el, n, vel, acc, last: performance.now(), alive:true };
+    bubbles.push(state);
+  }
+
+  for(let i=1;i<=BUBBLE_COUNT;i++){ createBubble(i); }
+
+  let running = true;
+  function animate(now){
+    if(!running){ requestAnimationFrame(animate); return; }
+    const rect = scene.getBoundingClientRect();
+    for(const b of bubbles){
+      if(!b.alive) continue;
+      const dt = (now - b.last) / 1000;
+      b.last = now;
+      b.acc.x += rand(-20, 20);
+      b.acc.y += rand(-20, 20);
+      const maxA = 80;
+      b.acc.x = Math.max(-maxA, Math.min(maxA, b.acc.x));
+      b.acc.y = Math.max(-maxA, Math.min(maxA, b.acc.y));
+      b.vel.x += b.acc.x * dt;
+      b.vel.y += b.acc.y * dt;
+      const damping = 0.995;
+      b.vel.x *= damping; b.vel.y *= damping;
+      b.acc.x *= 0.9; b.acc.y *= 0.9;
+      const el = b.el;
+      const w = el.offsetWidth, h = el.offsetHeight;
+      const cur = el._pos || { x: el.offsetLeft, y: el.offsetTop };
+      let x = cur.x + b.vel.x * dt;
+      let y = cur.y + b.vel.y * dt;
+      if(x <= 0){ x = 0; b.vel.x = Math.abs(b.vel.x); }
+      if(y <= 0){ y = 0; b.vel.y = Math.abs(b.vel.y); }
+      if(x + w >= rect.width){ x = rect.width - w; b.vel.x = -Math.abs(b.vel.x); }
+      if(y + h >= rect.height){ y = rect.height - h; b.vel.y = -Math.abs(b.vel.y); }
+      el.style.transform = `translate(${x}px, ${y}px)`;
+      el._pos = { x, y };
+    }
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+
+  function onPop(e){
+    const el = e.currentTarget;
+    const n = parseInt(el.dataset.number, 10);
+    if(!sesiones[n]) return;
+    el.classList.add('pop');
+    const bubbleState = bubbles.find(b => b.el === el);
+    if(bubbleState) bubbleState.alive = false;
+    setTimeout(()=>{
+      el.style.display = 'none';
+      openSession(n);
+    }, 320);
+  }
+
+  // ==== EFECTO PPT EN MODAL ====
+  function openSession(n){
+    running = false;
+    const data = sesiones[n];
+    modalTitle.textContent = data.titulo;
+    modalContent.innerHTML = data.contenido;
+    const lines = modalContent.querySelectorAll("p, li, h3, div, ul");
+    lines.forEach(el => el.classList.add("fade-line"));
+    modal.showModal();
+    modalContent.focus();
+    lines.forEach((el, i) => {
+      el.style.animationDelay = `${i * 0.3}s`;
+    });
+    currentSession = n;
+  }
+
+  function respawnBubble(n){
+    const existing = bubbles.find(b => b.n === n);
+    if(existing){
+      const el = existing.el;
+      el.classList.remove('pop');
+      el.style.display = '';
+      el.style.width = el.style.height = `${rand(1,3)}cm`;
+      el.style.left = `${rand(0, 100)}%`;
+      el.style.top  = `${rand(0, 100)}%`;
+      existing.vel = { x: rand(-60,60), y: rand(-60,60) };
+      existing.acc = { x: 0, y: 0 };
+      existing.last = performance.now();
+      existing.alive = true;
+      el._pos = { x: el.offsetLeft, y: el.offsetTop };
+    }
+  }
+
+  let currentSession = null;
+  function closeModal(){
+    modal.close();
+    running = true;
+    if(currentSession != null){
+      respawnBubble(currentSession);
+      currentSession = null;
+    }
+  }
+
+  closeBtn.addEventListener('click', closeModal);
+  modal.addEventListener('cancel', e=>{ e.preventDefault(); closeModal(); });
+
+  window.addEventListener('load', ()=>{
+    for(const b of bubbles){
+      const el = b.el;
+      el._pos = { x: el.offsetLeft, y: el.offsetTop };
+      el.style.left = '0'; el.style.top = '0';
+    }
+  });
+</script>
+</body>
+</html>
